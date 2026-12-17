@@ -272,8 +272,11 @@ export class JellyfinClient implements MediaService {
       }
     }
 
-    if (settled.every((r) => r.status === 'rejected')) {
-      throw settled[0].reason;
+    const firstRejected = settled.find(
+      (r): r is PromiseRejectedResult => r.status === 'rejected',
+    );
+    if (firstRejected && settled.every((r) => r.status === 'rejected')) {
+      throw firstRejected.reason;
     }
 
     const unwrap = (r: PromiseSettledResult<MediaItem[]>): MediaItem[] =>
