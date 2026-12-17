@@ -155,6 +155,9 @@ try {
             $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 
             while ($stopwatch.ElapsedMilliseconds -lt 2000) {
+                $remainingMs = 2000 - [int]$stopwatch.ElapsedMilliseconds
+                if ($remainingMs -le 0) { break }
+                $client.ReceiveTimeout = $remainingMs
                 $remaining = $maxHeaderBytes - $totalRead
                 if ($remaining -le 0) {
                     $headerTooLarge = $true
