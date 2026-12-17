@@ -355,4 +355,11 @@ export class JellyfinClient implements MediaService {
       }),
     });
   }
+
+  async logout(): Promise<void> {
+    await this.fetchFn(`${this.session.serverUrl}/Sessions/Logout`, {
+      method: 'POST',
+      headers: this.headers(),
+    });
+  }
 }

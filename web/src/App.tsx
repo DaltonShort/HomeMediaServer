@@ -127,6 +127,7 @@ export function App() {
   };
 
   const handleDisconnect = () => {
+    mediaService?.logout().catch(() => {});
     clearSession();
     setSession(null);
   };

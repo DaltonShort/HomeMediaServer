@@ -205,4 +205,8 @@ export class DemoMediaService implements MediaService {
   async reportProgress(itemId: string, positionSeconds: number): Promise<void> {
     this.progressMap.set(itemId, Math.floor(positionSeconds));
   }
+
+  async logout(): Promise<void> {
+    // No server token in Demo Mode
+  }
 }

@@ -95,4 +95,5 @@ export interface MediaService {
   getVideoStreamUrl(itemId: string): string;
   getAudioStreamUrl(itemId: string): string;
   reportProgress(itemId: string, positionSeconds: number, isPaused: boolean): Promise<void>;
+  logout(): Promise<void>;
 }

@@ -111,5 +111,11 @@ describe('JellyfinClient', () => {
         }),
       }),
     );
+
+    await client.logout();
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://192.168.1.50:8096/Sessions/Logout',
+      expect.objectContaining({ method: 'POST' }),
+    );
   });
 });
