@@ -348,6 +348,7 @@ export class JellyfinClient implements MediaService {
     await this.fetchFn(`${this.session.serverUrl}/Sessions/Playing/Progress`, {
       method: 'POST',
       headers: this.headers(),
+      keepalive: true,
       body: JSON.stringify({
         ItemId: itemId,
         PositionTicks: secondsToTicks(positionSeconds),
