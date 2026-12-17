@@ -262,14 +262,14 @@ export class JellyfinClient implements MediaService {
 
   async getTracks(): Promise<MediaItem[]> {
     const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
-      `/Users/${this.session.userId}/Items?IncludeItemTypes=Audio&Recursive=true&SortBy=SortName&Limit=200`,
+      `/Users/${this.session.userId}/Items?IncludeItemTypes=Audio&Recursive=true&SortBy=SortName`,
     );
     return data.Items.map((t) => this.mapItem(t));
   }
 
   async getAlbums(): Promise<MediaItem[]> {
     const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
-      `/Users/${this.session.userId}/Items?IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=SortName&Limit=100`,
+      `/Users/${this.session.userId}/Items?IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=SortName`,
     );
     return data.Items.map((a) => this.mapItem(a));
   }
@@ -283,7 +283,7 @@ export class JellyfinClient implements MediaService {
 
   async getArtists(): Promise<MediaItem[]> {
     const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
-      `/Artists/AlbumArtists?UserId=${this.session.userId}&Limit=100`,
+      `/Artists/AlbumArtists?UserId=${this.session.userId}`,
     );
     return data.Items.map((a) => ({ ...this.mapItem(a), kind: 'artist' }));
   }
