@@ -121,4 +121,34 @@ describe('JellyfinClient', () => {
       expect.objectContaining({ method: 'POST' }),
     );
   });
+
+  it('invokes fetch without binding `this` to JellyfinClient (avoids Window Illegal invocation)', async () => {
+    const strictFetch = function (this: unknown) {
+      if (this instanceof JellyfinClient) {
+        throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ Items: [{ Id: 'ph-1', Name: 'sample.png', Type: 'Photo' }] }),
+      } as Response);
+    };
+
+    const client = new JellyfinClient(
+      {
+        mode: 'jellyfin',
+        serverUrl: 'http://localhost:8096',
+        serverName: 'TestServer',
+        userId: 'usr-1',
+        username: 'Dalton',
+        accessToken: 'tok-abc',
+        deviceId: 'dev-01',
+      },
+      strictFetch as unknown as typeof fetch,
+    );
+
+    const photos = await client.getPhotos();
+    expect(photos).toHaveLength(1);
+    expect(photos[0].title).toBe('sample.png');
+    expect(photos[0].kind).toBe('photo');
+  });
 });

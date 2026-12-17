@@ -147,9 +147,9 @@ export class JellyfinClient implements MediaService {
   private readonly session: AuthSession;
   private readonly fetchFn: typeof fetch;
 
-  constructor(session: AuthSession, fetchFn: typeof fetch = fetch) {
+  constructor(session: AuthSession, fetchFn: typeof fetch = (...args) => globalThis.fetch(...args)) {
     this.session = session;
-    this.fetchFn = fetchFn;
+    this.fetchFn = (...args) => fetchFn(...args);
   }
 
   private headers(): Record<string, string> {
