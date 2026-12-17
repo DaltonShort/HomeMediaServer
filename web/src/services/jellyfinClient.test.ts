@@ -27,6 +27,9 @@ describe('JellyfinClient', () => {
       'http://192.168.1.50:8096/Users/AuthenticateByName',
       expect.objectContaining({
         method: 'POST',
+        headers: expect.objectContaining({
+          Authorization: expect.stringContaining('MediaBrowser Client="HomeMediaServer"'),
+        }),
       }),
     );
   });

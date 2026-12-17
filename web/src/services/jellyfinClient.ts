@@ -77,17 +77,28 @@ export async function authenticateJellyfin(
     throw new Error('Please enter a valid Jellyfin server URL (e.g., http://192.168.1.50:8096).');
   }
 
+  const authHeader = buildJellyfinAuthHeader(deviceId);
   const response = await fetchFn(`${serverUrl}/Users/AuthenticateByName`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-Emby-Authorization': buildJellyfinAuthHeader(deviceId),
+      Authorization: authHeader,
+      'X-Emby-Authorization': authHeader,
     },
     body: JSON.stringify({ Username: username, Pw: password }),
   });
 
   if (!response.ok) {
-    throw new Error(`Jellyfin sign-in failed (${response.status}). Check your URL, username, and password.`);
+    let detail = '';
+    try {
+      const text = (await response.text()).trim();
+      if (text) detail = ` — ${text.slice(0, 140)}`;
+    } catch {
+      // Ignore body read failures
+    }
+    throw new Error(
+      `Jellyfin sign-in failed (${response.status}${detail}). Check your URL, username, and password.`,
+    );
   }
 
   const data = (await response.json()) as {
@@ -128,12 +139,14 @@ export class JellyfinClient implements MediaService {
   }
 
   private headers(): Record<string, string> {
+    const authHeader = buildJellyfinAuthHeader(
+      this.session.deviceId,
+      this.session.accessToken,
+    );
     return {
       'Content-Type': 'application/json',
-      'X-Emby-Authorization': buildJellyfinAuthHeader(
-        this.session.deviceId,
-        this.session.accessToken,
-      ),
+      Authorization: authHeader,
+      'X-Emby-Authorization': authHeader,
     };
   }
 

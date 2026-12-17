@@ -9,7 +9,11 @@ interface ConnectScreenProps {
 }
 
 export function ConnectScreen({ onConnect }: ConnectScreenProps) {
-  const [serverUrl, setServerUrl] = useState('');
+  const defaultServerUrl =
+    typeof window !== 'undefined' && window.location.protocol === 'http:'
+      ? `http://${window.location.hostname}:8096`
+      : '';
+  const [serverUrl, setServerUrl] = useState(defaultServerUrl);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
