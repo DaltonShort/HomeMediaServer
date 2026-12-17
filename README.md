@@ -18,7 +18,7 @@ Personal Jellyfin-backed home media server setup for Windows and a custom web st
 ## Quick Start (Windows Mini PC)
 
 1. Download the latest `HomeMediaServer-windows.zip` from [GitHub Releases](https://github.com/DaltonShort/HomeMediaServer/releases) and extract it (for example, `C:\HomeMediaServer`).
-2. Right-click `server\windows\install-server.ps1` → **Run with PowerShell** (as Administrator).
+2. Double-click `Install-HomeMediaServer.bat` (click **Yes** on the Windows Admin UAC prompt).
    - Installs Jellyfin Server natively on Windows
    - Opens LAN firewall ports (`8096` for Jellyfin, `4173` for the custom web UI)
    - Creates `Movies`, `TV Shows`, `Music`, and `Audiobooks` folders on your chosen HDD drive letter

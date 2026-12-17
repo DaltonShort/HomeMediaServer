@@ -10,7 +10,8 @@
 param(
     [string]$DriveLetter = "",
     [int]$JellyfinPort = 8096,
-    [int]$WebUiPort = 4173
+    [int]$WebUiPort = 4173,
+    [switch]$NoPause
 )
 
 $ErrorActionPreference = "Stop"
@@ -22,9 +23,31 @@ function Test-IsAdmin {
 }
 
 if (-not (Test-IsAdmin)) {
-    Write-Host "ERROR: Please run this script as Administrator (Right-click PowerShell -> Run as Administrator)." -ForegroundColor Red
-    exit 1
+    Write-Host "Requesting Administrator privileges (UAC prompt)..." -ForegroundColor Yellow
+    $argList = @(
+        "-NoProfile",
+        "-ExecutionPolicy", "Bypass",
+        "-File", "`"$PSCommandPath`"",
+        "-JellyfinPort", $JellyfinPort,
+        "-WebUiPort", $WebUiPort
+    )
+    if (-not [string]::IsNullOrWhiteSpace($DriveLetter)) {
+        $argList += @("-DriveLetter", $DriveLetter)
+    }
+    if ($NoPause) {
+        $argList += "-NoPause"
+    }
+    try {
+        Start-Process -FilePath "powershell.exe" -Verb RunAs -ArgumentList $argList
+        exit 0
+    } catch {
+        Write-Host "ERROR: Administrator permission was declined or unavailable." -ForegroundColor Red
+        if (-not $NoPause) { Read-Host "Press Enter to close" }
+        exit 1
+    }
 }
+
+try {
 
 Write-Host "=== HomeMediaServer — Native Windows Setup ===" -ForegroundColor Cyan
 
@@ -108,3 +131,15 @@ if ($lanIps) {
         Write-Host "   - Jellyfin: http://${ip}:$JellyfinPort" -ForegroundColor Green
     }
 }
+
+} catch {
+    Write-Host "`nERROR: $($_.Exception.Message)" -ForegroundColor Red
+    $exitCode = 1
+} finally {
+    if (-not $NoPause) {
+        Write-Host ""
+        Read-Host "Press Enter to close"
+    }
+}
+
+if ($exitCode) { exit $exitCode }

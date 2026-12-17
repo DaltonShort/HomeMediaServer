@@ -19,6 +19,12 @@ cp -r "${ROOT_DIR}/server/windows/." "${STAGE_DIR}/server/windows/"
 cp -r "${ROOT_DIR}/docs/." "${STAGE_DIR}/docs/"
 cp "${ROOT_DIR}/README.md" "${STAGE_DIR}/README.md"
 
+cat > "${STAGE_DIR}/Install-HomeMediaServer.bat" << 'EOF'
+@echo off
+title HomeMediaServer Setup
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0server\windows\install-server.ps1"
+EOF
+
 cat > "${STAGE_DIR}/Start-HomeMediaServer.bat" << 'EOF'
 @echo off
 title HomeMediaServer Web UI
