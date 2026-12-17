@@ -58,32 +58,55 @@ $mimeTypes = @{
     ".webmanifest" = "application/manifest+json"
 }
 
-$listener = New-Object System.Net.HttpListener
-$lanBound = $true
+$listener = $null
+$lanBound = $false
+$activePort = $Port
 
 try {
-    $listener.Prefixes.Add("http://+:$Port/")
-    $listener.Start()
+    $candidate = New-Object System.Net.HttpListener
+    $candidate.Prefixes.Add("http://+:$Port/")
+    $candidate.Start()
+    $listener = $candidate
+    $lanBound = $true
 } catch {
-    $lanBound = $false
-    $listener = New-Object System.Net.HttpListener
-    $listener.Prefixes.Add("http://localhost:$Port/")
-    $listener.Start()
+    foreach ($tryPort in $Port..($Port + 10)) {
+        try {
+            $candidate = New-Object System.Net.HttpListener
+            $candidate.Prefixes.Add("http://localhost:$tryPort/")
+            $candidate.Start()
+            $listener = $candidate
+            $activePort = $tryPort
+            break
+        } catch {
+            if ($candidate) { $candidate.Close() }
+        }
+    }
+}
+
+if (-not $listener) {
+    Write-Host "ERROR: Could not start web server on ports $Port-$($Port + 10)." -ForegroundColor Red
+    Write-Host "Another HomeMediaServer window may still be running, or Windows blocked the port." -ForegroundColor Yellow
+    Write-Host "Close any other PowerShell windows and try again." -ForegroundColor Yellow
+    exit 1
 }
 
 Write-Host "=== HomeMediaServer Web UI Running ===" -ForegroundColor Cyan
 Write-Host "Serving: $rootFull"
-Write-Host "Local:   http://localhost:$Port" -ForegroundColor Green
+Write-Host "Local:   http://localhost:$activePort" -ForegroundColor Green
 
 if ($lanBound) {
     $lanIps = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
         Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" -and $_.PrefixOrigin -ne "WellKnown" } |
         Select-Object -ExpandProperty IPAddress -Unique
     foreach ($ip in $lanIps) {
-        Write-Host "LAN:     http://${ip}:$Port" -ForegroundColor Green
+        Write-Host "LAN:     http://${ip}:$activePort" -ForegroundColor Green
     }
 } else {
-    Write-Host "Note: Bound to localhost only. Run install-server.ps1 as Administrator once to enable LAN access." -ForegroundColor Yellow
+    if ($activePort -ne $Port) {
+        Write-Host "Note: Port $Port was busy or blocked, so the UI started on http://localhost:$activePort instead." -ForegroundColor Yellow
+    } else {
+        Write-Host "Note: Bound to localhost only. Run Install-HomeMediaServer.bat once to enable LAN access." -ForegroundColor Yellow
+    }
 }
 
 Write-Host "Press Ctrl+C to stop." -ForegroundColor DarkGray
