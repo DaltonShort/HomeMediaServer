@@ -49,7 +49,7 @@ if (-not (Test-IsAdmin)) {
 
 try {
 
-Write-Host "=== HomeMediaServer — Native Windows Setup ===" -ForegroundColor Cyan
+Write-Host "=== HomeMediaServer - Native Windows Setup ===" -ForegroundColor Cyan
 
 # 1. Install Jellyfin Server via winget
 Write-Host "`n[1/4] Checking for Jellyfin Server..." -ForegroundColor Yellow

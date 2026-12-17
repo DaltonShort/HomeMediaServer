@@ -23,7 +23,7 @@ if ($svc -and $svc.Status -eq "Running") {
 # 2. Jellyfin HTTP endpoint
 try {
     $info = Invoke-RestMethod -Uri "http://localhost:$JellyfinPort/System/Info/Public" -TimeoutSec 3
-    Write-Host "[PASS] Jellyfin API reachable — Server: $($info.ServerName) (v$($info.Version))" -ForegroundColor Green
+    Write-Host "[PASS] Jellyfin API reachable - Server: $($info.ServerName) (v$($info.Version))" -ForegroundColor Green
 } catch {
     Write-Host "[FAIL] Jellyfin API not reachable at http://localhost:$JellyfinPort" -ForegroundColor Red
 }

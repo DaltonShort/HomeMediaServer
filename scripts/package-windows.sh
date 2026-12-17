@@ -23,6 +23,7 @@ cat > "${STAGE_DIR}/Install-HomeMediaServer.bat" << 'EOF'
 @echo off
 title HomeMediaServer Setup
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0server\windows\install-server.ps1"
+if errorlevel 1 pause
 EOF
 
 cat > "${STAGE_DIR}/Start-HomeMediaServer.bat" << 'EOF'
