@@ -70,8 +70,12 @@ Write-Host "`n[3/4] Registering LAN HTTP listener permission for port $WebUiPort
 $urlAcl = "http://+:$WebUiPort/"
 $aclCheck = netsh http show urlacl url=$urlAcl 2>$null
 if ($LASTEXITCODE -ne 0 -or -not ($aclCheck -match [regex]::Escape($urlAcl))) {
-    netsh http add urlacl url=$urlAcl user=Users | Out-Null
-    Write-Host "  Registered URL ACL: $urlAcl" -ForegroundColor Green
+    $usersGroup = ([System.Security.Principal.SecurityIdentifier]::new("S-1-5-32-545")).Translate([System.Security.Principal.NTAccount]).Value
+    $aclOutput = netsh http add urlacl url=$urlAcl user="$usersGroup" 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to register URL ACL ($urlAcl) for ${usersGroup}: $aclOutput"
+    }
+    Write-Host "  Registered URL ACL: $urlAcl (for $usersGroup)" -ForegroundColor Green
 } else {
     Write-Host "  URL ACL already registered: $urlAcl" -ForegroundColor DarkGray
 }
