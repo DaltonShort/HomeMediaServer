@@ -11,6 +11,15 @@ interface SearchViewProps {
   onOpenPhoto: (photoId: string) => void;
 }
 
+const EMPTY_RESULTS: SearchResults = {
+  movies: [],
+  series: [],
+  tracks: [],
+  albums: [],
+  audiobooks: [],
+  photos: [],
+};
+
 export function SearchView({
   mediaService,
   onPlayVideo,
@@ -19,21 +28,31 @@ export function SearchView({
   onOpenPhoto,
 }: SearchViewProps) {
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<SearchResults>({
-    movies: [],
-    series: [],
-    tracks: [],
-    albums: [],
-    audiobooks: [],
-    photos: [],
-  });
+  const [results, setResults] = useState<SearchResults>(EMPTY_RESULTS);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
+    setError(null);
+    if (!query.trim()) {
+      setResults(EMPTY_RESULTS);
+      return;
+    }
     const handle = window.setTimeout(() => {
-      mediaService.search(query).then((res) => {
-        if (active) setResults(res);
-      });
+      mediaService
+        .search(query)
+        .then((res) => {
+          if (active) {
+            setResults(res);
+            setError(null);
+          }
+        })
+        .catch((err) => {
+          if (active) {
+            setResults(EMPTY_RESULTS);
+            setError(err instanceof Error ? err.message : 'Search failed.');
+          }
+        });
     }, 150);
     return () => {
       active = false;
@@ -70,6 +89,11 @@ export function SearchView({
         <p className="text-sm text-zinc-400">
           Start typing to search across your entire personal media library.
         </p>
+      ) : error ? (
+        <div className="rounded-2xl bg-zinc-900/60 border border-zinc-800 p-6 space-y-1 max-w-xl">
+          <div className="text-sm font-medium text-white">Couldn&apos;t search your library</div>
+          <p className="text-xs text-zinc-400">{error}</p>
+        </div>
       ) : totalCount === 0 ? (
         <p className="text-sm text-zinc-400">No results for &ldquo;{query}&rdquo;.</p>
       ) : (
