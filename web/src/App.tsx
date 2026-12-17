@@ -101,7 +101,6 @@ function AuthenticatedShell({
 
       {playingVideo && (
         <VideoPlayerModal
-          key={playingVideo.item.id}
           item={playingVideo.item}
           mediaService={mediaService}
           nextEpisode={playingVideo.nextEpisode}

@@ -35,6 +35,13 @@ export function VideoPlayerModal({
   const [currentTime, setCurrentTime] = useState(item.resumePositionSeconds ?? 0);
   const [duration, setDuration] = useState(item.durationSeconds ?? 1800);
 
+  // Reset playback state when switching to Next Episode while preserving fullscreen container
+  useEffect(() => {
+    setIsPlaying(true);
+    setCurrentTime(item.resumePositionSeconds ?? 0);
+    setDuration(item.durationSeconds ?? 1800);
+  }, [item.id, item.resumePositionSeconds, item.durationSeconds]);
+
   // Demo mode simulated playback timer
   useEffect(() => {
     if (!isDemo || !isPlaying) return;
