@@ -80,20 +80,20 @@ export function Sidebar({ activeTab, onSelectTab, serverName, isDemo }: SidebarP
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-zinc-950/95 backdrop-blur border-t border-zinc-800 flex items-center justify-around px-1 py-2"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-zinc-950/95 backdrop-blur border-t border-zinc-800 flex items-center justify-around px-1 py-2 overflow-x-auto"
       >
-        {NAV_ITEMS.slice(0, 6).map(({ id, label, icon: Icon }) => {
+        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
           return (
             <button
               key={id}
               type="button"
               onClick={() => onSelectTab(id)}
-              className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-medium ${
+              className={`flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-lg text-[10px] font-medium shrink-0 ${
                 active ? 'text-emerald-400' : 'text-zinc-400'
               }`}
             >
-              <Icon className="w-5 h-5" />
+              <Icon className="w-4 h-4" />
               <span>{label}</span>
             </button>
           );
