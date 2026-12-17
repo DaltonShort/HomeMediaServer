@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-    Serves the built HomeMediaServer custom web UI over your home Wi-Fi using .NET HttpListener.
-    No Node.js or Python installation is required on the Windows mini PC.
+    Serves the built HomeMediaServer custom web UI over your home Wi-Fi using .NET TcpListener.
+    No Node.js, Python, or Administrator privileges are required on the Windows mini PC.
 
 .EXAMPLE
     .\start-web-ui.ps1
@@ -42,19 +42,19 @@ if (-not $rootFull.EndsWith([System.IO.Path]::DirectorySeparatorChar)) {
 }
 
 $mimeTypes = @{
-    ".html"  = "text/html; charset=utf-8"
-    ".js"    = "application/javascript; charset=utf-8"
-    ".mjs"   = "application/javascript; charset=utf-8"
-    ".css"   = "text/css; charset=utf-8"
-    ".json"  = "application/json; charset=utf-8"
-    ".svg"   = "image/svg+xml"
-    ".png"   = "image/png"
-    ".jpg"   = "image/jpeg"
-    ".jpeg"  = "image/jpeg"
-    ".webp"  = "image/webp"
-    ".ico"   = "image/x-icon"
-    ".woff2" = "font/woff2"
-    ".woff"  = "font/woff"
+    ".html"        = "text/html; charset=utf-8"
+    ".js"          = "application/javascript; charset=utf-8"
+    ".mjs"         = "application/javascript; charset=utf-8"
+    ".css"         = "text/css; charset=utf-8"
+    ".json"        = "application/json; charset=utf-8"
+    ".svg"         = "image/svg+xml"
+    ".png"         = "image/png"
+    ".jpg"         = "image/jpeg"
+    ".jpeg"        = "image/jpeg"
+    ".webp"        = "image/webp"
+    ".ico"         = "image/x-icon"
+    ".woff2"       = "font/woff2"
+    ".woff"        = "font/woff"
     ".webmanifest" = "application/manifest+json"
 }
 
@@ -62,31 +62,31 @@ $listener = $null
 $lanBound = $false
 $activePort = $Port
 
-try {
-    $candidate = New-Object System.Net.HttpListener
-    $candidate.Prefixes.Add("http://+:$Port/")
-    $candidate.Start()
-    $listener = $candidate
-    $lanBound = $true
-} catch {
-    foreach ($tryPort in $Port..($Port + 10)) {
+foreach ($tryPort in $Port..($Port + 10)) {
+    try {
+        $candidate = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Any, $tryPort)
+        $candidate.Start()
+        $listener = $candidate
+        $lanBound = $true
+        $activePort = $tryPort
+        break
+    } catch {
         try {
-            $candidate = New-Object System.Net.HttpListener
-            $candidate.Prefixes.Add("http://localhost:$tryPort/")
+            $candidate = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $tryPort)
             $candidate.Start()
             $listener = $candidate
+            $lanBound = $false
             $activePort = $tryPort
             break
         } catch {
-            if ($candidate) { $candidate.Close() }
+            # Port busy, try next port
         }
     }
 }
 
 if (-not $listener) {
     Write-Host "ERROR: Could not start web server on ports $Port-$($Port + 10)." -ForegroundColor Red
-    Write-Host "Another HomeMediaServer window may still be running, or Windows blocked the port." -ForegroundColor Yellow
-    Write-Host "Close any other PowerShell windows and try again." -ForegroundColor Yellow
+    Write-Host "Close any other PowerShell windows running HomeMediaServer and try again." -ForegroundColor Yellow
     exit 1
 }
 
@@ -102,23 +102,68 @@ if ($lanBound) {
         Write-Host "LAN:     http://${ip}:$activePort" -ForegroundColor Green
     }
 } else {
-    if ($activePort -ne $Port) {
-        Write-Host "Note: Port $Port was busy or blocked, so the UI started on http://localhost:$activePort instead." -ForegroundColor Yellow
-    } else {
-        Write-Host "Note: Bound to localhost only. Run Install-HomeMediaServer.bat once to enable LAN access." -ForegroundColor Yellow
-    }
+    Write-Host "Note: Bound to localhost only." -ForegroundColor Yellow
+}
+
+if ($activePort -ne $Port) {
+    Write-Host "Note: Port $Port was busy, so the UI started on http://localhost:$activePort instead." -ForegroundColor Yellow
 }
 
 Write-Host "Press Ctrl+C to stop." -ForegroundColor DarkGray
 
-try {
-    while ($listener.IsListening) {
-        $context = $listener.GetContext()
-        $request = $context.Request
-        $response = $context.Response
+function Send-HttpResponse {
+    param(
+        [System.Net.Sockets.NetworkStream]$Stream,
+        [int]$StatusCode,
+        [string]$StatusText,
+        [string]$ContentType,
+        [byte[]]$Body,
+        [bool]$HeadOnly = $false
+    )
+    $headerText = "HTTP/1.1 $StatusCode $StatusText`r`nContent-Type: $ContentType`r`nContent-Length: $($Body.Length)`r`nConnection: close`r`n`r`n"
+    $headerBytes = [System.Text.Encoding]::ASCII.GetBytes($headerText)
+    $Stream.Write($headerBytes, 0, $headerBytes.Length)
+    if (-not $HeadOnly -and $Body.Length -gt 0) {
+        $Stream.Write($Body, 0, $Body.Length)
+    }
+    $Stream.Flush()
+}
 
+try {
+    while ($true) {
+        if (-not $listener.Pending()) {
+            Start-Sleep -Milliseconds 25
+            continue
+        }
+
+        $client = $listener.AcceptTcpClient()
         try {
-            $rawPath = [System.Uri]::UnescapeDataString($request.Url.AbsolutePath)
+            $client.ReceiveTimeout = 5000
+            $client.SendTimeout = 5000
+            $stream = $client.GetStream()
+            $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::ASCII, $false, 1024, $true)
+            $requestLine = $reader.ReadLine()
+            if ([string]::IsNullOrWhiteSpace($requestLine)) {
+                continue
+            }
+
+            # Drain HTTP headers
+            while ($true) {
+                $line = $reader.ReadLine()
+                if ([string]::IsNullOrEmpty($line)) { break }
+            }
+
+            $parts = $requestLine.Split(" ")
+            $method = if ($parts.Length -ge 1) { $parts[0].ToUpperInvariant() } else { "" }
+            $rawTarget = if ($parts.Length -ge 2) { $parts[1] } else { "/" }
+
+            if ($method -ne "GET" -and $method -ne "HEAD") {
+                Send-HttpResponse -Stream $stream -StatusCode 405 -StatusText "Method Not Allowed" -ContentType "text/plain" -Body ([byte[]]@())
+                continue
+            }
+
+            $pathOnly = $rawTarget.Split("?")[0]
+            $rawPath = [System.Uri]::UnescapeDataString($pathOnly)
             $relative = $rawPath.TrimStart("/").Replace("/", [System.IO.Path]::DirectorySeparatorChar)
             if ([string]::IsNullOrWhiteSpace($relative)) {
                 $relative = "index.html"
@@ -128,7 +173,7 @@ try {
 
             # Prevent directory traversal outside $rootFull
             if (-not $candidatePath.StartsWith($rootFull, [System.StringComparison]::OrdinalIgnoreCase)) {
-                $response.StatusCode = 403
+                Send-HttpResponse -Stream $stream -StatusCode 403 -StatusText "Forbidden" -ContentType "text/plain" -Body ([byte[]]@())
                 continue
             }
 
@@ -139,19 +184,14 @@ try {
 
             $ext = [System.IO.Path]::GetExtension($candidatePath).ToLowerInvariant()
             $contentType = if ($mimeTypes.ContainsKey($ext)) { $mimeTypes[$ext] } else { "application/octet-stream" }
-
             $bytes = [System.IO.File]::ReadAllBytes($candidatePath)
-            $response.ContentType = $contentType
-            $response.ContentLength64 = $bytes.Length
-            $response.StatusCode = 200
-            $response.OutputStream.Write($bytes, 0, $bytes.Length)
+            Send-HttpResponse -Stream $stream -StatusCode 200 -StatusText "OK" -ContentType $contentType -Body $bytes -HeadOnly ($method -eq "HEAD")
         } catch {
-            $response.StatusCode = 500
+            # Ignore per-connection errors (e.g. client disconnect)
         } finally {
-            $response.OutputStream.Close()
+            $client.Close()
         }
     }
 } finally {
     $listener.Stop()
-    $listener.Close()
 }
