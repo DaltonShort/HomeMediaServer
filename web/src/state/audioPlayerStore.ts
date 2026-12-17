@@ -172,22 +172,25 @@ export function audioPlayerReducer(
       }
       if (state.currentIndex + 1 < state.queue.length) {
         const nextIdx = state.currentIndex + 1;
+        const sameTrack = state.queue[nextIdx].id === state.queue[state.currentIndex]?.id;
         return {
           ...state,
           currentIndex: nextIdx,
           currentTime: 0,
           duration: state.queue[nextIdx].durationSeconds ?? 0,
           isPlaying: true,
+          restartNonce: sameTrack ? state.restartNonce + 1 : state.restartNonce,
         };
       }
       if (state.repeatMode === 'all') {
+        const sameTrack = state.queue[0].id === state.queue[state.currentIndex]?.id;
         return {
           ...state,
           currentIndex: 0,
           currentTime: 0,
           duration: state.queue[0].durationSeconds ?? 0,
           isPlaying: true,
-          restartNonce: state.currentIndex === 0 ? state.restartNonce + 1 : state.restartNonce,
+          restartNonce: sameTrack ? state.restartNonce + 1 : state.restartNonce,
         };
       }
       return { ...state, isPlaying: false };
@@ -199,7 +202,6 @@ export function audioPlayerReducer(
         return {
           ...state,
           currentTime: 0,
-          isPlaying: true,
           restartNonce: state.restartNonce + 1,
         };
       }
@@ -209,13 +211,14 @@ export function audioPlayerReducer(
           : state.repeatMode === 'all'
             ? state.queue.length - 1
             : 0;
+      const sameTrack = state.queue[prevIdx].id === state.queue[state.currentIndex]?.id;
       return {
         ...state,
         currentIndex: prevIdx,
         currentTime: 0,
         duration: state.queue[prevIdx].durationSeconds ?? 0,
         isPlaying: true,
-        restartNonce: prevIdx === state.currentIndex ? state.restartNonce + 1 : state.restartNonce,
+        restartNonce: sameTrack ? state.restartNonce + 1 : state.restartNonce,
       };
     }
 
