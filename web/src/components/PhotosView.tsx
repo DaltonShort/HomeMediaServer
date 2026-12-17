@@ -9,15 +9,22 @@ interface PhotosViewProps {
 export function PhotosView({ mediaService }: PhotosViewProps) {
   const [photos, setPhotos] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setError(null);
     mediaService
       .getPhotos()
       .then((items) => {
         if (active) setPhotos(items);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Unable to load photos.');
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -40,6 +47,11 @@ export function PhotosView({ mediaService }: PhotosViewProps) {
 
       {loading ? (
         <div className="text-sm text-zinc-400 py-8">Loading photos…</div>
+      ) : error ? (
+        <div className="rounded-2xl bg-zinc-900/60 border border-zinc-800 p-8 text-center space-y-2">
+          <div className="text-sm font-medium text-white">Couldn&apos;t load photos</div>
+          <p className="text-xs text-zinc-400">{error}</p>
+        </div>
       ) : photos.length === 0 ? (
         <div className="rounded-2xl bg-zinc-900/60 border border-zinc-800 p-8 text-center space-y-2">
           <div className="text-sm font-medium text-zinc-200">No photos found yet</div>

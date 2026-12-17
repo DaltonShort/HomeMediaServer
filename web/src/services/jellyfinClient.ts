@@ -19,6 +19,9 @@ interface JellyfinRawItem {
   Id: string;
   Name: string;
   Type: string;
+  MediaType?: string;
+  IsFolder?: boolean;
+  CollectionType?: string;
   Overview?: string;
   ProductionYear?: number;
   CommunityRating?: number;
@@ -130,6 +133,14 @@ export async function authenticateJellyfin(
   };
 }
 
+class JellyfinApiError extends Error {
+  status: number;
+  constructor(status: number, path: string) {
+    super(`Jellyfin API error ${status} on ${path}`);
+    this.status = status;
+  }
+}
+
 export class JellyfinClient implements MediaService {
   readonly mode = 'jellyfin' as const;
   private readonly session: AuthSession;
@@ -157,7 +168,7 @@ export class JellyfinClient implements MediaService {
       headers: this.headers(),
     });
     if (!res.ok) {
-      throw new Error(`Jellyfin API error ${res.status} on ${path}`);
+      throw new JellyfinApiError(res.status, path);
     }
     return (await res.json()) as T;
   }
@@ -174,13 +185,9 @@ export class JellyfinClient implements MediaService {
     return `${this.session.serverUrl}/Items/${itemId}/Images/${type}?maxWidth=${maxWidth}&quality=90&api_key=${encodeURIComponent(this.session.accessToken)}${tagParam}`;
   }
 
-  private async safeGetItems(path: string): Promise<MediaItem[]> {
-    try {
-      const res = await this.getJson<{ Items?: JellyfinRawItem[] }>(path);
-      return (res.Items ?? []).map((i) => this.mapItem(i));
-    } catch {
-      return [];
-    }
+  private async getItems(path: string): Promise<MediaItem[]> {
+    const res = await this.getJson<{ Items?: JellyfinRawItem[] }>(path);
+    return (res.Items ?? []).map((i) => this.mapItem(i));
   }
 
   private mapItem(raw: JellyfinRawItem): MediaItem {
@@ -238,25 +245,42 @@ export class JellyfinClient implements MediaService {
 
   async getHomeData(): Promise<HomeData> {
     const uid = this.session.userId;
+    const settled = await Promise.allSettled([
+      this.getItems(`/Users/${uid}/Items/Resume?Limit=10&Fields=Overview,Genres`),
+      this.getItems(
+        `/Users/${uid}/Items?IncludeItemTypes=Movie&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Limit=12&Fields=Overview,Genres`,
+      ),
+      this.getItems(
+        `/Users/${uid}/Items?IncludeItemTypes=Series&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Limit=12&Fields=Overview,Genres`,
+      ),
+      this.getItems(
+        `/Users/${uid}/Items?IncludeItemTypes=Audio&Recursive=true&SortBy=DatePlayed,DateCreated&SortOrder=Descending&Limit=12`,
+      ),
+      this.getPhotos(12),
+      this.getItems(
+        `/Users/${uid}/Items?IncludeItemTypes=AudioBook&Recursive=true&Limit=8`,
+      ),
+    ]);
+
+    for (const result of settled) {
+      if (
+        result.status === 'rejected' &&
+        result.reason instanceof JellyfinApiError &&
+        (result.reason.status === 401 || result.reason.status === 403)
+      ) {
+        throw result.reason;
+      }
+    }
+
+    if (settled.every((r) => r.status === 'rejected')) {
+      throw settled[0].reason;
+    }
+
+    const unwrap = (r: PromiseSettledResult<MediaItem[]>): MediaItem[] =>
+      r.status === 'fulfilled' ? r.value : [];
+
     const [continueWatching, recentMovies, recentSeries, recentMusic, recentPhotos, audiobooks] =
-      await Promise.all([
-        this.safeGetItems(`/Users/${uid}/Items/Resume?Limit=10&Fields=Overview,Genres`),
-        this.safeGetItems(
-          `/Users/${uid}/Items?IncludeItemTypes=Movie&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Limit=12&Fields=Overview,Genres`,
-        ),
-        this.safeGetItems(
-          `/Users/${uid}/Items?IncludeItemTypes=Series&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Limit=12&Fields=Overview,Genres`,
-        ),
-        this.safeGetItems(
-          `/Users/${uid}/Items?IncludeItemTypes=Audio&Recursive=true&SortBy=DatePlayed,DateCreated&SortOrder=Descending&Limit=12`,
-        ),
-        this.safeGetItems(
-          `/Users/${uid}/Items?IncludeItemTypes=Photo&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Limit=12`,
-        ),
-        this.safeGetItems(
-          `/Users/${uid}/Items?IncludeItemTypes=AudioBook&Recursive=true&Limit=8`,
-        ),
-      ]);
+      settled.map(unwrap);
 
     return {
       featured: recentMovies[0] ?? recentSeries[0],
@@ -347,15 +371,47 @@ export class JellyfinClient implements MediaService {
   }
 
   async getAudiobooks(): Promise<MediaItem[]> {
-    return this.safeGetItems(
+    return this.getItems(
       `/Users/${this.session.userId}/Items?IncludeItemTypes=AudioBook&Recursive=true&SortBy=SortName&Fields=Overview`,
     );
   }
 
-  async getPhotos(): Promise<MediaItem[]> {
-    return this.safeGetItems(
-      `/Users/${this.session.userId}/Items?IncludeItemTypes=Photo&Recursive=true&SortBy=DateCreated,SortName&SortOrder=Descending&Fields=Overview`,
+  async getPhotos(limit?: number): Promise<MediaItem[]> {
+    const uid = this.session.userId;
+    const limitParam = limit ? `&Limit=${limit}` : '';
+    const direct = await this.getItems(
+      `/Users/${uid}/Items?IncludeItemTypes=Photo&Recursive=true&SortBy=DateCreated,SortName&SortOrder=Descending&Fields=Overview${limitParam}`,
     );
+    if (direct.length > 0) {
+      return direct;
+    }
+
+    // Fallback: query Photos / Home Videos & Photos library views directly via ParentId,
+    // since some Jellyfin setups only return photos when scoped to their library view.
+    const viewsRes = await this.getJson<{ Items?: JellyfinRawItem[] }>(`/Users/${uid}/Views`);
+    const photoViews = (viewsRes.Items ?? []).filter((v) => {
+      const col = v.CollectionType?.toLowerCase() ?? '';
+      const name = v.Name.toLowerCase();
+      return col === 'homevideos' || col === 'photos' || name.includes('photo');
+    });
+    if (photoViews.length === 0) {
+      return [];
+    }
+
+    const byId = new Map<string, MediaItem>();
+    for (const view of photoViews) {
+      const res = await this.getJson<{ Items?: JellyfinRawItem[] }>(
+        `/Users/${uid}/Items?ParentId=${encodeURIComponent(view.Id)}&Recursive=true&SortBy=DateCreated,SortName&SortOrder=Descending${limitParam}`,
+      );
+      for (const raw of res.Items ?? []) {
+        if (raw.IsFolder || raw.Type === 'Folder' || raw.Type === 'PhotoAlbum') continue;
+        if (raw.Type === 'Photo' || raw.MediaType === 'Photo' || (!raw.MediaType && raw.Type !== 'Video')) {
+          byId.set(raw.Id, this.mapItem({ ...raw, Type: 'Photo' }));
+        }
+      }
+    }
+    const items = Array.from(byId.values());
+    return limit ? items.slice(0, limit) : items;
   }
 
   async search(query: string): Promise<SearchResults> {
@@ -363,7 +419,7 @@ export class JellyfinClient implements MediaService {
     if (!q) {
       return { movies: [], series: [], tracks: [], albums: [], audiobooks: [], photos: [] };
     }
-    const mapped = await this.safeGetItems(
+    const mapped = await this.getItems(
       `/Users/${this.session.userId}/Items?Recursive=true&SearchTerm=${encodeURIComponent(q)}&IncludeItemTypes=Movie,Series,Audio,MusicAlbum,AudioBook,Photo&Limit=50&Fields=Overview,Genres`,
     );
     return {
