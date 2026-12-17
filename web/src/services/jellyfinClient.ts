@@ -22,6 +22,7 @@ interface JellyfinRawItem {
   MediaType?: string;
   IsFolder?: boolean;
   CollectionType?: string;
+  DateCreated?: string;
   Overview?: string;
   ProductionYear?: number;
   CommunityRating?: number;
@@ -401,19 +402,22 @@ export class JellyfinClient implements MediaService {
       return [];
     }
 
-    const byId = new Map<string, MediaItem>();
+    const byId = new Map<string, { item: MediaItem; dateCreated: number }>();
     for (const view of photoViews) {
       const res = await this.getJson<{ Items?: JellyfinRawItem[] }>(
-        `/Users/${uid}/Items?ParentId=${encodeURIComponent(view.Id)}&Recursive=true&SortBy=DateCreated,SortName&SortOrder=Descending${limitParam}`,
+        `/Users/${uid}/Items?ParentId=${encodeURIComponent(view.Id)}&Recursive=true&ExcludeItemTypes=Folder,PhotoAlbum,Video&SortBy=DateCreated,SortName&SortOrder=Descending&Fields=DateCreated,Overview`,
       );
       for (const raw of res.Items ?? []) {
         if (raw.IsFolder || raw.Type === 'Folder' || raw.Type === 'PhotoAlbum') continue;
         if (raw.Type === 'Photo' || raw.MediaType === 'Photo' || (!raw.MediaType && raw.Type !== 'Video')) {
-          byId.set(raw.Id, this.mapItem({ ...raw, Type: 'Photo' }));
+          const ts = raw.DateCreated ? Date.parse(raw.DateCreated) || 0 : 0;
+          byId.set(raw.Id, { item: this.mapItem({ ...raw, Type: 'Photo' }), dateCreated: ts });
         }
       }
     }
-    const items = Array.from(byId.values());
+    const items = Array.from(byId.values())
+      .sort((a, b) => b.dateCreated - a.dateCreated)
+      .map((entry) => entry.item);
     return limit ? items.slice(0, limit) : items;
   }
 
