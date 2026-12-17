@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { MediaItem, MediaService } from '../types/media';
 
@@ -17,6 +17,24 @@ export function PhotosView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+
+  const openLightbox = (index: number) => {
+    if (document.activeElement instanceof HTMLElement) {
+      returnFocusRef.current = document.activeElement;
+    }
+    setActiveIndex(index);
+  };
+
+  const closeLightbox = () => {
+    setActiveIndex(null);
+    const toFocus = returnFocusRef.current;
+    returnFocusRef.current = null;
+    if (toFocus && toFocus.isConnected) {
+      window.requestAnimationFrame(() => toFocus.focus());
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -49,6 +67,27 @@ export function PhotosView({
     onClearInitialPhoto?.();
   }, [initialPhotoId, photos, onClearInitialPhoto]);
 
+  useEffect(() => {
+    if (activeIndex === null) return;
+    closeButtonRef.current?.focus();
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeLightbox();
+      } else if (e.key === 'ArrowLeft' && photos.length > 1) {
+        e.preventDefault();
+        setActiveIndex((prev) =>
+          prev === null ? null : (prev - 1 + photos.length) % photos.length,
+        );
+      } else if (e.key === 'ArrowRight' && photos.length > 1) {
+        e.preventDefault();
+        setActiveIndex((prev) => (prev === null ? null : (prev + 1) % photos.length));
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeIndex !== null, photos.length]);
+
   const activePhoto = activeIndex !== null ? photos[activeIndex] : null;
 
   return (
@@ -80,7 +119,7 @@ export function PhotosView({
             <button
               key={photo.id}
               type="button"
-              onClick={() => setActiveIndex(idx)}
+              onClick={() => openLightbox(idx)}
               className="group relative aspect-square rounded-2xl overflow-hidden bg-zinc-900 border border-zinc-800/80 hover:border-emerald-500/50 transition-all cursor-pointer text-left"
             >
               {photo.imageUrl ? (
@@ -107,8 +146,9 @@ export function PhotosView({
       {activePhoto && activeIndex !== null && (
         <div
           role="dialog"
+          aria-modal="true"
           aria-label={activePhoto.title}
-          onClick={() => setActiveIndex(null)}
+          onClick={closeLightbox}
           className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-4"
         >
           <div
@@ -123,9 +163,10 @@ export function PhotosView({
                 </span>
               </div>
               <button
+                ref={closeButtonRef}
                 type="button"
                 aria-label="Close lightbox"
-                onClick={() => setActiveIndex(null)}
+                onClick={closeLightbox}
                 className="p-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 cursor-pointer"
               >
                 <X className="w-5 h-5" />
