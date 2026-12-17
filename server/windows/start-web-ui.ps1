@@ -142,19 +142,45 @@ try {
 
         $client = $listener.AcceptTcpClient()
         try {
-            $client.ReceiveTimeout = 5000
+            $client.ReceiveTimeout = 2000
             $client.SendTimeout = 5000
             $stream = $client.GetStream()
-            $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::ASCII, $false, 1024, $true)
-            $requestLine = $reader.ReadLine()
-            if ([string]::IsNullOrWhiteSpace($requestLine)) {
+
+            # Read HTTP request headers with strict 16 KB byte limit and 2s total deadline
+            $maxHeaderBytes = 16384
+            $headerBuffer = New-Object byte[] $maxHeaderBytes
+            $totalRead = 0
+            $headerComplete = $false
+            $headerTooLarge = $false
+            $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+
+            while ($stopwatch.ElapsedMilliseconds -lt 2000) {
+                $remaining = $maxHeaderBytes - $totalRead
+                if ($remaining -le 0) {
+                    $headerTooLarge = $true
+                    break
+                }
+                $bytesRead = $stream.Read($headerBuffer, $totalRead, $remaining)
+                if ($bytesRead -le 0) { break }
+                $totalRead += $bytesRead
+                $headerStr = [System.Text.Encoding]::ASCII.GetString($headerBuffer, 0, $totalRead)
+                if ($headerStr.Contains("`r`n`r`n") -or $headerStr.Contains("`n`n")) {
+                    $headerComplete = $true
+                    break
+                }
+            }
+
+            if ($headerTooLarge) {
+                Send-HttpResponse -Stream $stream -StatusCode 431 -StatusText "Request Header Fields Too Large" -ContentType "text/plain" -Body ([byte[]]@())
+                continue
+            }
+            if (-not $headerComplete -or $totalRead -eq 0) {
                 continue
             }
 
-            # Drain HTTP headers
-            while ($true) {
-                $line = $reader.ReadLine()
-                if ([string]::IsNullOrEmpty($line)) { break }
+            $requestLine = ($headerStr -split "`r?`n", 2)[0]
+            if ([string]::IsNullOrWhiteSpace($requestLine)) {
+                continue
             }
 
             $parts = $requestLine.Split(" ")
