@@ -1,0 +1,57 @@
+# Dependencies & build outputs
+node_modules/
+web/node_modules/
+web/dist/
+web/coverage/
+dist/
+build/
+release/
+*.zip
+
+# Local environment, secrets & personal configs (NEVER commit to public repo)
+.env
+.env.*
+!.env.example
+*.local
+*.local.*
+config.local.json
+server-config.json
+secrets/
+*.key
+*.pem
+*.pfx
+*.crt
+
+# Jellyfin local data, logs & backups
+jellyfin-data/
+jellyfin-cache/
+backups/
+*.log
+*.db
+*.db-shm
+*.db-wal
+
+# Media files (never commit copyrighted or personal media)
+*.mkv
+*.mp4
+*.avi
+*.mov
+*.m4v
+*.mp3
+*.flac
+*.wav
+*.m4a
+*.m4b
+*.ogg
+*.opus
+*.srt
+*.ass
+*.vtt
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp

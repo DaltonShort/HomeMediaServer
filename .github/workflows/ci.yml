@@ -1,0 +1,64 @@
+name: CI & Windows Release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Typecheck
+        working-directory: web
+        run: npm run typecheck
+
+      - name: Run unit & integration tests
+        working-directory: web
+        run: npm test
+
+      - name: Production build
+        working-directory: web
+        run: npm run build
+
+      - name: Package Windows release zip
+        run: bash scripts/package-windows.sh
+
+      - name: Upload Windows zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HomeMediaServer-windows
+          path: release/HomeMediaServer-windows.zip
+
+      - name: Publish GitHub Release on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: HomeMediaServer (Latest Build)
+          body: |
+            Automated Windows release bundle for HomeMediaServer.
+
+            1. Download and extract `HomeMediaServer-windows.zip`.
+            2. Right-click `server\windows\install-server.ps1` -> Run with PowerShell (as Administrator).
+            3. Double-click `Start-HomeMediaServer.bat` to launch the custom web UI on your home Wi-Fi.
+          files: release/HomeMediaServer-windows.zip
+          make_latest: true

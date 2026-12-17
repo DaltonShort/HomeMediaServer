@@ -1,0 +1,358 @@
+import type {
+  AuthSession,
+  HomeData,
+  MediaItem,
+  MediaKind,
+  MediaService,
+  SearchResults,
+  Season,
+  ServerInfo,
+} from '../types/media';
+import {
+  buildJellyfinAuthHeader,
+  normalizeServerUrl,
+  secondsToTicks,
+  ticksToSeconds,
+} from '../utils/format';
+
+interface JellyfinRawItem {
+  Id: string;
+  Name: string;
+  Type: string;
+  Overview?: string;
+  ProductionYear?: number;
+  CommunityRating?: number;
+  Genres?: string[];
+  RunTimeTicks?: number;
+  UserData?: {
+    PlaybackPositionTicks?: number;
+  };
+  ImageTags?: {
+    Primary?: string;
+  };
+  BackdropImageTags?: string[];
+  SeriesId?: string;
+  SeriesName?: string;
+  ParentIndexNumber?: number;
+  IndexNumber?: number;
+  Artists?: string[];
+  AlbumArtist?: string;
+  Album?: string;
+  AlbumId?: string;
+}
+
+function mapJellyfinType(type: string): MediaKind {
+  switch (type) {
+    case 'Movie':
+      return 'movie';
+    case 'Series':
+      return 'series';
+    case 'Episode':
+      return 'episode';
+    case 'Audio':
+      return 'track';
+    case 'MusicAlbum':
+      return 'album';
+    case 'MusicArtist':
+      return 'artist';
+    case 'Playlist':
+      return 'playlist';
+    case 'AudioBook':
+    case 'Book':
+      return 'audiobook';
+    default:
+      return 'movie';
+  }
+}
+
+export async function authenticateJellyfin(
+  rawServerUrl: string,
+  username: string,
+  password: string,
+  deviceId: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<AuthSession> {
+  const serverUrl = normalizeServerUrl(rawServerUrl);
+  if (!serverUrl) {
+    throw new Error('Please enter a valid Jellyfin server URL (e.g., http://192.168.1.50:8096).');
+  }
+
+  const response = await fetchFn(`${serverUrl}/Users/AuthenticateByName`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Emby-Authorization': buildJellyfinAuthHeader(deviceId),
+    },
+    body: JSON.stringify({ Username: username, Pw: password }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Jellyfin sign-in failed (${response.status}). Check your URL, username, and password.`);
+  }
+
+  const data = (await response.json()) as {
+    AccessToken: string;
+    User: { Id: string; Name: string };
+  };
+
+  let serverName = 'Jellyfin Server';
+  try {
+    const infoRes = await fetchFn(`${serverUrl}/System/Info/Public`);
+    if (infoRes.ok) {
+      const info = (await infoRes.json()) as { ServerName?: string };
+      if (info.ServerName) serverName = info.ServerName;
+    }
+  } catch {
+    // Optional metadata fetch
+  }
+
+  return {
+    mode: 'jellyfin',
+    serverUrl,
+    serverName,
+    userId: data.User.Id,
+    username: data.User.Name,
+    accessToken: data.AccessToken,
+    deviceId,
+  };
+}
+
+export class JellyfinClient implements MediaService {
+  readonly mode = 'jellyfin' as const;
+  private readonly session: AuthSession;
+  private readonly fetchFn: typeof fetch;
+
+  constructor(session: AuthSession, fetchFn: typeof fetch = fetch) {
+    this.session = session;
+    this.fetchFn = fetchFn;
+  }
+
+  private headers(): Record<string, string> {
+    return {
+      'Content-Type': 'application/json',
+      'X-Emby-Authorization': buildJellyfinAuthHeader(
+        this.session.deviceId,
+        this.session.accessToken,
+      ),
+    };
+  }
+
+  private async getJson<T>(path: string): Promise<T> {
+    const res = await this.fetchFn(`${this.session.serverUrl}${path}`, {
+      headers: this.headers(),
+    });
+    if (!res.ok) {
+      throw new Error(`Jellyfin API error ${res.status} on ${path}`);
+    }
+    return (await res.json()) as T;
+  }
+
+  private imageUrl(itemId: string, tag?: string, type: 'Primary' | 'Backdrop' = 'Primary'): string | undefined {
+    if (!tag) return undefined;
+    return `${this.session.serverUrl}/Items/${itemId}/Images/${type}?fillWidth=480&quality=90&tag=${encodeURIComponent(tag)}`;
+  }
+
+  private mapItem(raw: JellyfinRawItem): MediaItem {
+    const kind = mapJellyfinType(raw.Type);
+    const artist = raw.Artists?.[0] ?? raw.AlbumArtist;
+    return {
+      id: raw.Id,
+      kind,
+      title: raw.Name,
+      subtitle:
+        kind === 'episode' && raw.SeriesName
+          ? `${raw.SeriesName} · S${raw.ParentIndexNumber ?? 1}E${raw.IndexNumber ?? 1}`
+          : artist ?? (raw.ProductionYear ? String(raw.ProductionYear) : undefined),
+      overview: raw.Overview,
+      year: raw.ProductionYear,
+      rating: raw.CommunityRating ? Math.round(raw.CommunityRating * 10) / 10 : undefined,
+      genres: raw.Genres,
+      durationSeconds: ticksToSeconds(raw.RunTimeTicks),
+      resumePositionSeconds: ticksToSeconds(raw.UserData?.PlaybackPositionTicks),
+      imageUrl: this.imageUrl(raw.Id, raw.ImageTags?.Primary, 'Primary'),
+      backdropUrl: this.imageUrl(raw.Id, raw.BackdropImageTags?.[0], 'Backdrop'),
+      seriesId: raw.SeriesId,
+      seriesName: raw.SeriesName,
+      seasonNumber: raw.ParentIndexNumber,
+      episodeNumber: raw.IndexNumber,
+      artist,
+      album: raw.Album,
+      albumId: raw.AlbumId,
+      trackNumber: raw.IndexNumber,
+      author: artist,
+    };
+  }
+
+  async getServerInfo(): Promise<ServerInfo> {
+    try {
+      const info = await this.getJson<{ ServerName?: string; Version?: string }>('/System/Info/Public');
+      return {
+        serverName: info.ServerName ?? this.session.serverName,
+        version: info.Version ?? 'Unknown',
+        mode: 'jellyfin',
+        serverUrl: this.session.serverUrl,
+      };
+    } catch {
+      return {
+        serverName: this.session.serverName,
+        version: 'Connected',
+        mode: 'jellyfin',
+        serverUrl: this.session.serverUrl,
+      };
+    }
+  }
+
+  async getHomeData(): Promise<HomeData> {
+    const uid = this.session.userId;
+    const [resumeRes, moviesRes, seriesRes, audioRes, booksRes] = await Promise.all([
+      this.getJson<{ Items: JellyfinRawItem[] }>(`/Users/${uid}/Items/Resume?Limit=10&Fields=Overview,Genres`),
+      this.getJson<{ Items: JellyfinRawItem[] }>(`/Users/${uid}/Items?IncludeItemTypes=Movie&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Limit=12&Fields=Overview,Genres`),
+      this.getJson<{ Items: JellyfinRawItem[] }>(`/Users/${uid}/Items?IncludeItemTypes=Series&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Limit=12&Fields=Overview,Genres`),
+      this.getJson<{ Items: JellyfinRawItem[] }>(`/Users/${uid}/Items?IncludeItemTypes=Audio&Recursive=true&SortBy=DatePlayed,DateCreated&SortOrder=Descending&Limit=12`),
+      this.getJson<{ Items: JellyfinRawItem[] }>(`/Users/${uid}/Items?IncludeItemTypes=AudioBook&Recursive=true&Limit=8`),
+    ]);
+
+    const recentMovies = moviesRes.Items.map((i) => this.mapItem(i));
+    const recentSeries = seriesRes.Items.map((i) => this.mapItem(i));
+
+    return {
+      featured: recentMovies[0] ?? recentSeries[0],
+      continueWatching: resumeRes.Items.map((i) => this.mapItem(i)),
+      recentMovies,
+      recentSeries,
+      recentMusic: audioRes.Items.map((i) => this.mapItem(i)),
+      audiobooks: booksRes.Items.map((i) => this.mapItem(i)),
+    };
+  }
+
+  async getMovies(genre?: string): Promise<MediaItem[]> {
+    const genreParam = genre ? `&Genres=${encodeURIComponent(genre)}` : '';
+    const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
+      `/Users/${this.session.userId}/Items?IncludeItemTypes=Movie&Recursive=true&SortBy=SortName&Fields=Overview,Genres${genreParam}`,
+    );
+    return data.Items.map((i) => this.mapItem(i));
+  }
+
+  async getSeries(genre?: string): Promise<MediaItem[]> {
+    const genreParam = genre ? `&Genres=${encodeURIComponent(genre)}` : '';
+    const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
+      `/Users/${this.session.userId}/Items?IncludeItemTypes=Series&Recursive=true&SortBy=SortName&Fields=Overview,Genres${genreParam}`,
+    );
+    return data.Items.map((i) => this.mapItem(i));
+  }
+
+  async getSeasons(seriesId: string): Promise<Season[]> {
+    const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
+      `/Shows/${seriesId}/Seasons?UserId=${this.session.userId}`,
+    );
+    return data.Items.map((s) => ({
+      id: s.Id,
+      seriesId,
+      name: s.Name,
+      seasonNumber: s.IndexNumber ?? 1,
+    }));
+  }
+
+  async getEpisodes(seriesId: string, seasonId: string): Promise<MediaItem[]> {
+    const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
+      `/Shows/${seriesId}/Episodes?SeasonId=${seasonId}&UserId=${this.session.userId}&Fields=Overview`,
+    );
+    return data.Items.map((e) => this.mapItem(e));
+  }
+
+  async getTracks(): Promise<MediaItem[]> {
+    const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
+      `/Users/${this.session.userId}/Items?IncludeItemTypes=Audio&Recursive=true&SortBy=SortName&Limit=200`,
+    );
+    return data.Items.map((t) => this.mapItem(t));
+  }
+
+  async getAlbums(): Promise<MediaItem[]> {
+    const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
+      `/Users/${this.session.userId}/Items?IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=SortName&Limit=100`,
+    );
+    return data.Items.map((a) => this.mapItem(a));
+  }
+
+  async getAlbumTracks(albumId: string): Promise<MediaItem[]> {
+    const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
+      `/Users/${this.session.userId}/Items?ParentId=${albumId}&IncludeItemTypes=Audio&SortBy=IndexNumber`,
+    );
+    return data.Items.map((t) => this.mapItem(t));
+  }
+
+  async getArtists(): Promise<MediaItem[]> {
+    const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
+      `/Artists/AlbumArtists?UserId=${this.session.userId}&Limit=100`,
+    );
+    return data.Items.map((a) => ({ ...this.mapItem(a), kind: 'artist' }));
+  }
+
+  async getPlaylists(): Promise<MediaItem[]> {
+    const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
+      `/Users/${this.session.userId}/Items?IncludeItemTypes=Playlist&Recursive=true`,
+    );
+    return data.Items.map((p) => this.mapItem(p));
+  }
+
+  async getPlaylistTracks(playlistId: string): Promise<MediaItem[]> {
+    const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
+      `/Playlists/${playlistId}/Items?UserId=${this.session.userId}`,
+    );
+    return data.Items.map((t) => this.mapItem(t));
+  }
+
+  async getAudiobooks(): Promise<MediaItem[]> {
+    const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
+      `/Users/${this.session.userId}/Items?IncludeItemTypes=AudioBook&Recursive=true&SortBy=SortName&Fields=Overview`,
+    );
+    return data.Items.map((b) => this.mapItem(b));
+  }
+
+  async search(query: string): Promise<SearchResults> {
+    const q = query.trim();
+    if (!q) {
+      return { movies: [], series: [], tracks: [], albums: [], audiobooks: [] };
+    }
+    const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
+      `/Users/${this.session.userId}/Items?Recursive=true&SearchTerm=${encodeURIComponent(q)}&IncludeItemTypes=Movie,Series,Audio,MusicAlbum,AudioBook&Limit=50&Fields=Overview,Genres`,
+    );
+    const mapped = data.Items.map((i) => this.mapItem(i));
+    return {
+      movies: mapped.filter((i) => i.kind === 'movie'),
+      series: mapped.filter((i) => i.kind === 'series'),
+      tracks: mapped.filter((i) => i.kind === 'track'),
+      albums: mapped.filter((i) => i.kind === 'album'),
+      audiobooks: mapped.filter((i) => i.kind === 'audiobook'),
+    };
+  }
+
+  getVideoStreamUrl(itemId: string): string {
+    return `${this.session.serverUrl}/Videos/${itemId}/stream?static=true&api_key=${encodeURIComponent(this.session.accessToken)}`;
+  }
+
+  getAudioStreamUrl(itemId: string): string {
+    const params = new URLSearchParams({
+      UserId: this.session.userId,
+      DeviceId: this.session.deviceId,
+      api_key: this.session.accessToken,
+      Container: 'opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,flac,webma,webm|webma,wav,ogg',
+      AudioCodec: 'aac',
+      TranscodingContainer: 'ts',
+      TranscodingProtocol: 'hls',
+    });
+    return `${this.session.serverUrl}/Audio/${itemId}/universal?${params.toString()}`;
+  }
+
+  async reportProgress(itemId: string, positionSeconds: number, isPaused: boolean): Promise<void> {
+    await this.fetchFn(`${this.session.serverUrl}/Sessions/Playing/Progress`, {
+      method: 'POST',
+      headers: this.headers(),
+      body: JSON.stringify({
+        ItemId: itemId,
+        PositionTicks: secondsToTicks(positionSeconds),
+        IsPaused: isPaused,
+      }),
+    });
+  }
+}
