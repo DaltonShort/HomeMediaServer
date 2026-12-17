@@ -2,6 +2,7 @@ import {
   BookHeadphones,
   Film,
   Home,
+  Image,
   Music,
   Play,
   Search,
@@ -16,6 +17,7 @@ export type NavTab =
   | 'series'
   | 'music'
   | 'audiobooks'
+  | 'photos'
   | 'settings';
 
 interface SidebarProps {
@@ -32,6 +34,7 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Home }[] = [
   { id: 'series', label: 'TV Shows', icon: Tv },
   { id: 'music', label: 'Music', icon: Music },
   { id: 'audiobooks', label: 'Audiobooks', icon: BookHeadphones },
+  { id: 'photos', label: 'Photos', icon: Image },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 

@@ -26,7 +26,7 @@ if (-not (Test-Path $driveRoot)) {
 }
 
 $mediaRoot = Join-Path $driveRoot $RootFolder
-$subfolders = @("Movies", "TV Shows", "Music", "Audiobooks")
+$subfolders = @("Movies", "TV Shows", "Music", "Audiobooks", "Photos")
 
 Write-Host "Initializing media folders on $mediaRoot ..." -ForegroundColor Cyan
 

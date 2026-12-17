@@ -23,6 +23,7 @@ export function SearchView({
     tracks: [],
     albums: [],
     audiobooks: [],
+    photos: [],
   });
 
   useEffect(() => {
@@ -43,7 +44,8 @@ export function SearchView({
     results.series.length +
     results.tracks.length +
     results.albums.length +
-    results.audiobooks.length;
+    results.audiobooks.length +
+    results.photos.length;
 
   return (
     <div className="space-y-6 pb-10">
@@ -120,6 +122,22 @@ export function SearchView({
                     aspect="square"
                     onSelect={() => onPlayAudio(b)}
                     onQuickPlay={() => onPlayAudio(b)}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {results.photos.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-base font-bold">Photos</h2>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                {results.photos.map((p) => (
+                  <MediaCard
+                    key={p.id}
+                    item={p}
+                    aspect="square"
+                    onSelect={() => {}}
                   />
                 ))}
               </div>

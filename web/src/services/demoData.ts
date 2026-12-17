@@ -401,3 +401,33 @@ export const DEMO_AUDIOBOOKS: MediaItem[] = [
     imageUrl: svgSquare('Frankenstein', 'Mary Shelley · LibriVox', '#064e3b', '#1e293b'),
   },
 ];
+
+export const DEMO_PHOTOS: MediaItem[] = [
+  {
+    id: 'demo-ph-1',
+    kind: 'photo',
+    title: 'Mountain Sunset',
+    subtitle: '2025 · Sample Photo',
+    year: 2025,
+    imageUrl: svgSquare('Mountain Sunset', 'Demo Gallery', '#7c2d12', '#c026d3'),
+    backdropUrl: svgSquare('Mountain Sunset', 'Demo Gallery', '#7c2d12', '#c026d3'),
+  },
+  {
+    id: 'demo-ph-2',
+    kind: 'photo',
+    title: 'Ocean Overlook',
+    subtitle: '2025 · Sample Photo',
+    year: 2025,
+    imageUrl: svgSquare('Ocean Overlook', 'Demo Gallery', '#0c4a6e', '#0d9488'),
+    backdropUrl: svgSquare('Ocean Overlook', 'Demo Gallery', '#0c4a6e', '#0d9488'),
+  },
+  {
+    id: 'demo-ph-3',
+    kind: 'photo',
+    title: 'Night Sky Trail',
+    subtitle: '2024 · Sample Photo',
+    year: 2024,
+    imageUrl: svgSquare('Night Sky Trail', 'Demo Gallery', '#1e1b4b', '#059669'),
+    backdropUrl: svgSquare('Night Sky Trail', 'Demo Gallery', '#1e1b4b', '#059669'),
+  },
+];

@@ -60,6 +60,8 @@ function mapJellyfinType(type: string): MediaKind {
     case 'AudioBook':
     case 'Book':
       return 'audiobook';
+    case 'Photo':
+      return 'photo';
     default:
       return 'movie';
   }
@@ -160,14 +162,31 @@ export class JellyfinClient implements MediaService {
     return (await res.json()) as T;
   }
 
-  private imageUrl(itemId: string, tag?: string, type: 'Primary' | 'Backdrop' = 'Primary'): string | undefined {
-    if (!tag) return undefined;
-    return `${this.session.serverUrl}/Items/${itemId}/Images/${type}?fillWidth=480&quality=90&tag=${encodeURIComponent(tag)}`;
+  private imageUrl(
+    itemId: string,
+    tag?: string,
+    type: 'Primary' | 'Backdrop' = 'Primary',
+    maxWidth = 480,
+    allowWithoutTag = false,
+  ): string | undefined {
+    if (!tag && !allowWithoutTag) return undefined;
+    const tagParam = tag ? `&tag=${encodeURIComponent(tag)}` : '';
+    return `${this.session.serverUrl}/Items/${itemId}/Images/${type}?maxWidth=${maxWidth}&quality=90&api_key=${encodeURIComponent(this.session.accessToken)}${tagParam}`;
+  }
+
+  private async safeGetItems(path: string): Promise<MediaItem[]> {
+    try {
+      const res = await this.getJson<{ Items?: JellyfinRawItem[] }>(path);
+      return (res.Items ?? []).map((i) => this.mapItem(i));
+    } catch {
+      return [];
+    }
   }
 
   private mapItem(raw: JellyfinRawItem): MediaItem {
     const kind = mapJellyfinType(raw.Type);
     const artist = raw.Artists?.[0] ?? raw.AlbumArtist;
+    const isPhoto = kind === 'photo';
     return {
       id: raw.Id,
       kind,
@@ -182,8 +201,10 @@ export class JellyfinClient implements MediaService {
       genres: raw.Genres,
       durationSeconds: ticksToSeconds(raw.RunTimeTicks),
       resumePositionSeconds: ticksToSeconds(raw.UserData?.PlaybackPositionTicks),
-      imageUrl: this.imageUrl(raw.Id, raw.ImageTags?.Primary, 'Primary'),
-      backdropUrl: this.imageUrl(raw.Id, raw.BackdropImageTags?.[0], 'Backdrop'),
+      imageUrl: this.imageUrl(raw.Id, raw.ImageTags?.Primary, 'Primary', isPhoto ? 640 : 480, isPhoto),
+      backdropUrl: isPhoto
+        ? this.imageUrl(raw.Id, raw.ImageTags?.Primary, 'Primary', 1920, true)
+        : this.imageUrl(raw.Id, raw.BackdropImageTags?.[0], 'Backdrop', 1280),
       seriesId: raw.SeriesId,
       seriesName: raw.SeriesName,
       seasonNumber: raw.ParentIndexNumber,
@@ -217,24 +238,34 @@ export class JellyfinClient implements MediaService {
 
   async getHomeData(): Promise<HomeData> {
     const uid = this.session.userId;
-    const [resumeRes, moviesRes, seriesRes, audioRes, booksRes] = await Promise.all([
-      this.getJson<{ Items: JellyfinRawItem[] }>(`/Users/${uid}/Items/Resume?Limit=10&Fields=Overview,Genres`),
-      this.getJson<{ Items: JellyfinRawItem[] }>(`/Users/${uid}/Items?IncludeItemTypes=Movie&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Limit=12&Fields=Overview,Genres`),
-      this.getJson<{ Items: JellyfinRawItem[] }>(`/Users/${uid}/Items?IncludeItemTypes=Series&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Limit=12&Fields=Overview,Genres`),
-      this.getJson<{ Items: JellyfinRawItem[] }>(`/Users/${uid}/Items?IncludeItemTypes=Audio&Recursive=true&SortBy=DatePlayed,DateCreated&SortOrder=Descending&Limit=12`),
-      this.getJson<{ Items: JellyfinRawItem[] }>(`/Users/${uid}/Items?IncludeItemTypes=AudioBook&Recursive=true&Limit=8`),
-    ]);
-
-    const recentMovies = moviesRes.Items.map((i) => this.mapItem(i));
-    const recentSeries = seriesRes.Items.map((i) => this.mapItem(i));
+    const [continueWatching, recentMovies, recentSeries, recentMusic, recentPhotos, audiobooks] =
+      await Promise.all([
+        this.safeGetItems(`/Users/${uid}/Items/Resume?Limit=10&Fields=Overview,Genres`),
+        this.safeGetItems(
+          `/Users/${uid}/Items?IncludeItemTypes=Movie&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Limit=12&Fields=Overview,Genres`,
+        ),
+        this.safeGetItems(
+          `/Users/${uid}/Items?IncludeItemTypes=Series&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Limit=12&Fields=Overview,Genres`,
+        ),
+        this.safeGetItems(
+          `/Users/${uid}/Items?IncludeItemTypes=Audio&Recursive=true&SortBy=DatePlayed,DateCreated&SortOrder=Descending&Limit=12`,
+        ),
+        this.safeGetItems(
+          `/Users/${uid}/Items?IncludeItemTypes=Photo&Recursive=true&SortBy=DateCreated&SortOrder=Descending&Limit=12`,
+        ),
+        this.safeGetItems(
+          `/Users/${uid}/Items?IncludeItemTypes=AudioBook&Recursive=true&Limit=8`,
+        ),
+      ]);
 
     return {
       featured: recentMovies[0] ?? recentSeries[0],
-      continueWatching: resumeRes.Items.map((i) => this.mapItem(i)),
+      continueWatching,
       recentMovies,
       recentSeries,
-      recentMusic: audioRes.Items.map((i) => this.mapItem(i)),
-      audiobooks: booksRes.Items.map((i) => this.mapItem(i)),
+      recentMusic,
+      recentPhotos,
+      audiobooks,
     };
   }
 
@@ -316,27 +347,32 @@ export class JellyfinClient implements MediaService {
   }
 
   async getAudiobooks(): Promise<MediaItem[]> {
-    const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
+    return this.safeGetItems(
       `/Users/${this.session.userId}/Items?IncludeItemTypes=AudioBook&Recursive=true&SortBy=SortName&Fields=Overview`,
     );
-    return data.Items.map((b) => this.mapItem(b));
+  }
+
+  async getPhotos(): Promise<MediaItem[]> {
+    return this.safeGetItems(
+      `/Users/${this.session.userId}/Items?IncludeItemTypes=Photo&Recursive=true&SortBy=DateCreated,SortName&SortOrder=Descending&Fields=Overview`,
+    );
   }
 
   async search(query: string): Promise<SearchResults> {
     const q = query.trim();
     if (!q) {
-      return { movies: [], series: [], tracks: [], albums: [], audiobooks: [] };
+      return { movies: [], series: [], tracks: [], albums: [], audiobooks: [], photos: [] };
     }
-    const data = await this.getJson<{ Items: JellyfinRawItem[] }>(
-      `/Users/${this.session.userId}/Items?Recursive=true&SearchTerm=${encodeURIComponent(q)}&IncludeItemTypes=Movie,Series,Audio,MusicAlbum,AudioBook&Limit=50&Fields=Overview,Genres`,
+    const mapped = await this.safeGetItems(
+      `/Users/${this.session.userId}/Items?Recursive=true&SearchTerm=${encodeURIComponent(q)}&IncludeItemTypes=Movie,Series,Audio,MusicAlbum,AudioBook,Photo&Limit=50&Fields=Overview,Genres`,
     );
-    const mapped = data.Items.map((i) => this.mapItem(i));
     return {
       movies: mapped.filter((i) => i.kind === 'movie'),
       series: mapped.filter((i) => i.kind === 'series'),
       tracks: mapped.filter((i) => i.kind === 'track'),
       albums: mapped.filter((i) => i.kind === 'album'),
       audiobooks: mapped.filter((i) => i.kind === 'audiobook'),
+      photos: mapped.filter((i) => i.kind === 'photo'),
     };
   }
 

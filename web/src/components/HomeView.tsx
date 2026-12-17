@@ -19,14 +19,21 @@ export function HomeView({
 }: HomeViewProps) {
   const [data, setData] = useState<HomeData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setError(null);
     mediaService
       .getHomeData()
       .then((res) => {
         if (active) setData(res);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Unable to load library.');
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -36,9 +43,59 @@ export function HomeView({
     };
   }, [mediaService]);
 
-  if (loading || !data) {
+  if (loading) {
     return (
       <div className="p-6 text-sm text-zinc-400">Loading your media library…</div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="rounded-2xl bg-zinc-900/70 border border-zinc-800 p-8 text-center space-y-2 max-w-xl mx-auto mt-8">
+        <h2 className="text-lg font-semibold text-white">Couldn&apos;t load your library</h2>
+        <p className="text-sm text-zinc-400">{error ?? 'Check that your Jellyfin server is running.'}</p>
+      </div>
+    );
+  }
+
+  const isEmpty =
+    !data.featured &&
+    data.continueWatching.length === 0 &&
+    data.recentMovies.length === 0 &&
+    data.recentSeries.length === 0 &&
+    data.recentMusic.length === 0 &&
+    data.recentPhotos.length === 0 &&
+    data.audiobooks.length === 0;
+
+  if (isEmpty) {
+    return (
+      <div className="rounded-3xl bg-zinc-900/70 border border-zinc-800 p-8 max-w-2xl space-y-4">
+        <span className="inline-block px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+          Server Connected
+        </span>
+        <h1 className="text-2xl font-bold text-white">Your media library is ready</h1>
+        <p className="text-sm text-zinc-300 leading-relaxed">
+          No items have been scanned into Jellyfin yet. Add folders for Movies, TV Shows, Music,
+          Photos, or Audiobooks in Jellyfin Dashboard → Libraries and run{' '}
+          <strong className="text-white">Scan All Libraries</strong>, then refresh this page.
+        </p>
+        <div className="flex flex-wrap gap-3 pt-1">
+          <button
+            type="button"
+            onClick={() => onNavigate('photos')}
+            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs cursor-pointer"
+          >
+            Open Photos
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('settings')}
+            className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-medium text-xs cursor-pointer"
+          >
+            Server Settings
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -176,6 +233,27 @@ export function HomeView({
                 aspect="square"
                 onSelect={() => onPlayAudio(book)}
                 onQuickPlay={() => onPlayAudio(book)}
+              />
+            ))}
+          </div>
+        </Shelf>
+      )}
+
+      {/* Photos */}
+      {data.recentPhotos.length > 0 && (
+        <Shelf
+          title="Photos"
+          actionLabel="See all"
+          onAction={() => onNavigate('photos')}
+        >
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+            {data.recentPhotos.slice(0, 6).map((photo) => (
+              <MediaCard
+                key={photo.id}
+                item={photo}
+                aspect="square"
+                onSelect={() => onNavigate('photos')}
+                onQuickPlay={() => onNavigate('photos')}
               />
             ))}
           </div>

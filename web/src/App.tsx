@@ -11,6 +11,7 @@ import { MoviesView } from './components/MoviesView';
 import { SeriesView } from './components/SeriesView';
 import { MusicView } from './components/MusicView';
 import { AudiobooksView } from './components/AudiobooksView';
+import { PhotosView } from './components/PhotosView';
 import { SearchView } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { AudioPlayerBar } from './components/AudioPlayerBar';
@@ -79,6 +80,7 @@ function AuthenticatedShell({
           )}
           {activeTab === 'music' && <MusicView mediaService={mediaService} />}
           {activeTab === 'audiobooks' && <AudiobooksView mediaService={mediaService} />}
+          {activeTab === 'photos' && <PhotosView mediaService={mediaService} />}
           {activeTab === 'search' && (
             <SearchView
               mediaService={mediaService}

@@ -6,7 +6,8 @@ export type MediaKind =
   | 'album'
   | 'artist'
   | 'playlist'
-  | 'audiobook';
+  | 'audiobook'
+  | 'photo';
 
 export interface MediaItem {
   id: string;
@@ -48,6 +49,7 @@ export interface HomeData {
   recentMovies: MediaItem[];
   recentSeries: MediaItem[];
   recentMusic: MediaItem[];
+  recentPhotos: MediaItem[];
   audiobooks: MediaItem[];
 }
 
@@ -57,6 +59,7 @@ export interface SearchResults {
   tracks: MediaItem[];
   albums: MediaItem[];
   audiobooks: MediaItem[];
+  photos: MediaItem[];
 }
 
 export interface ServerInfo {
@@ -91,6 +94,7 @@ export interface MediaService {
   getPlaylists(): Promise<MediaItem[]>;
   getPlaylistTracks(playlistId: string): Promise<MediaItem[]>;
   getAudiobooks(): Promise<MediaItem[]>;
+  getPhotos(): Promise<MediaItem[]>;
   search(query: string): Promise<SearchResults>;
   getVideoStreamUrl(itemId: string): string;
   getAudioStreamUrl(itemId: string): string;

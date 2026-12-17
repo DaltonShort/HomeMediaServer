@@ -12,6 +12,7 @@ import {
   DEMO_AUDIOBOOKS,
   DEMO_EPISODES,
   DEMO_MOVIES,
+  DEMO_PHOTOS,
   DEMO_PLAYLISTS,
   DEMO_SEASONS,
   DEMO_SERIES,
@@ -112,6 +113,7 @@ export class DemoMediaService implements MediaService {
       recentMovies: movies,
       recentSeries: DEMO_SERIES,
       recentMusic: DEMO_TRACKS,
+      recentPhotos: DEMO_PHOTOS,
       audiobooks,
     };
   }
@@ -167,10 +169,14 @@ export class DemoMediaService implements MediaService {
     return DEMO_AUDIOBOOKS.map((b) => this.withProgress(b));
   }
 
+  async getPhotos(): Promise<MediaItem[]> {
+    return DEMO_PHOTOS;
+  }
+
   async search(query: string): Promise<SearchResults> {
     const q = query.trim().toLowerCase();
     if (!q) {
-      return { movies: [], series: [], tracks: [], albums: [], audiobooks: [] };
+      return { movies: [], series: [], tracks: [], albums: [], audiobooks: [], photos: [] };
     }
     const match = (i: MediaItem) =>
       i.title.toLowerCase().includes(q) ||
@@ -185,6 +191,7 @@ export class DemoMediaService implements MediaService {
       tracks: DEMO_TRACKS.filter(match),
       albums: DEMO_ALBUMS.filter(match),
       audiobooks: DEMO_AUDIOBOOKS.filter(match),
+      photos: DEMO_PHOTOS.filter(match),
     };
   }
 
