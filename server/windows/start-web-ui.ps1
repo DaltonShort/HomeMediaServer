@@ -106,7 +106,6 @@ try {
             # Prevent directory traversal outside $rootFull
             if (-not $candidatePath.StartsWith($rootFull, [System.StringComparison]::OrdinalIgnoreCase)) {
                 $response.StatusCode = 403
-                $response.Close()
                 continue
             }
 
