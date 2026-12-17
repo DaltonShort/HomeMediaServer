@@ -63,24 +63,28 @@ $lanBound = $false
 $activePort = $Port
 
 foreach ($tryPort in $Port..($Port + 10)) {
-    try {
-        $candidate = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Any, $tryPort)
-        $candidate.Start()
-        $listener = $candidate
-        $lanBound = $true
-        $activePort = $tryPort
-        break
-    } catch {
+    if ($tryPort -eq $Port) {
         try {
-            $candidate = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $tryPort)
+            $candidate = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Any, $tryPort)
             $candidate.Start()
             $listener = $candidate
-            $lanBound = $false
+            $lanBound = $true
             $activePort = $tryPort
             break
         } catch {
-            # Port busy, try next port
+            # Fall through to Loopback attempt
         }
+    }
+
+    try {
+        $candidate = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $tryPort)
+        $candidate.Start()
+        $listener = $candidate
+        $lanBound = $false
+        $activePort = $tryPort
+        break
+    } catch {
+        # Port busy, try next port
     }
 }
 
