@@ -33,7 +33,7 @@ export function AudioPlayerProvider({
       ? state.queue[state.currentIndex]
       : null;
 
-  // Load new track into HTMLAudioElement when track ID changes
+  // Load new track into HTMLAudioElement when track ID changes & save outgoing progress
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -45,7 +45,11 @@ export function AudioPlayerProvider({
 
     const src = mediaService.getAudioStreamUrl(currentTrack.id);
     audio.src = src;
-    if (currentTrack.resumePositionSeconds && currentTrack.resumePositionSeconds > 0 && mediaService.mode === 'jellyfin') {
+    if (
+      currentTrack.resumePositionSeconds &&
+      currentTrack.resumePositionSeconds > 0 &&
+      mediaService.mode === 'jellyfin'
+    ) {
       audio.currentTime = currentTrack.resumePositionSeconds;
     }
     if (state.isPlaying) {
@@ -53,9 +57,27 @@ export function AudioPlayerProvider({
         // Autoplay policy fallback — user can click play
       });
     }
+
+    const trackId = currentTrack.id;
+    return () => {
+      if (audio.currentTime > 0) {
+        mediaService.reportProgress(trackId, audio.currentTime, true).catch(() => {});
+      }
+    };
   }, [currentTrack?.id, mediaService]);
 
-  // Sync play/pause state
+  // Restart current track at 0 when Repeat One or Previous-after-3s triggers
+  useEffect(() => {
+    if (state.restartNonce === 0) return;
+    const audio = audioRef.current;
+    if (!audio || !currentTrack) return;
+    audio.currentTime = 0;
+    if (state.isPlaying) {
+      audio.play().catch(() => {});
+    }
+  }, [state.restartNonce]);
+
+  // Sync play/pause state & save progress on pause
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !currentTrack) return;
@@ -63,8 +85,24 @@ export function AudioPlayerProvider({
       audio.play().catch(() => {});
     } else {
       audio.pause();
+      if (mediaService && audio.currentTime > 0) {
+        mediaService.reportProgress(currentTrack.id, audio.currentTime, true).catch(() => {});
+      }
     }
-  }, [state.isPlaying, currentTrack]);
+  }, [state.isPlaying, currentTrack?.id, mediaService]);
+
+  // Persist progress when closing/backgrounding the page
+  useEffect(() => {
+    if (!currentTrack || !mediaService) return;
+    const saveOnLeave = () => {
+      const audio = audioRef.current;
+      if (audio && audio.currentTime > 0) {
+        mediaService.reportProgress(currentTrack.id, audio.currentTime, true).catch(() => {});
+      }
+    };
+    window.addEventListener('pagehide', saveOnLeave);
+    return () => window.removeEventListener('pagehide', saveOnLeave);
+  }, [currentTrack?.id, mediaService]);
 
   // Sync volume & mute
   useEffect(() => {

@@ -12,6 +12,7 @@ export interface AudioPlayerState {
   isMuted: boolean;
   shuffle: boolean;
   repeatMode: RepeatMode;
+  restartNonce: number;
 }
 
 export const initialAudioPlayerState: AudioPlayerState = {
@@ -24,6 +25,7 @@ export const initialAudioPlayerState: AudioPlayerState = {
   isMuted: false,
   shuffle: false,
   repeatMode: 'off',
+  restartNonce: 0,
 };
 
 export type AudioPlayerAction =
@@ -148,7 +150,12 @@ export function audioPlayerReducer(
     case 'NEXT': {
       if (state.queue.length === 0) return state;
       if (state.repeatMode === 'one') {
-        return { ...state, currentTime: 0, isPlaying: true };
+        return {
+          ...state,
+          currentTime: 0,
+          isPlaying: true,
+          restartNonce: state.restartNonce + 1,
+        };
       }
       if (state.shuffle && state.queue.length > 1) {
         const candidates = state.queue
@@ -180,6 +187,7 @@ export function audioPlayerReducer(
           currentTime: 0,
           duration: state.queue[0].durationSeconds ?? 0,
           isPlaying: true,
+          restartNonce: state.currentIndex === 0 ? state.restartNonce + 1 : state.restartNonce,
         };
       }
       return { ...state, isPlaying: false };
@@ -188,7 +196,12 @@ export function audioPlayerReducer(
     case 'PREVIOUS': {
       if (state.queue.length === 0) return state;
       if (state.currentTime > 3) {
-        return { ...state, currentTime: 0 };
+        return {
+          ...state,
+          currentTime: 0,
+          isPlaying: true,
+          restartNonce: state.restartNonce + 1,
+        };
       }
       const prevIdx =
         state.currentIndex > 0
@@ -202,6 +215,7 @@ export function audioPlayerReducer(
         currentTime: 0,
         duration: state.queue[prevIdx].durationSeconds ?? 0,
         isPlaying: true,
+        restartNonce: prevIdx === state.currentIndex ? state.restartNonce + 1 : state.restartNonce,
       };
     }
 

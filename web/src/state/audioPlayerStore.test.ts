@@ -64,13 +64,15 @@ describe('audioPlayerReducer', () => {
     expect(state.currentIndex).toBe(0);
     expect(state.isPlaying).toBe(true);
 
-    // Cycle repeat -> one: stays on same track and resets time
+    // Cycle repeat -> one: stays on same track, resets time, and bumps restartNonce
     state = audioPlayerReducer(state, { type: 'CYCLE_REPEAT' });
     expect(state.repeatMode).toBe('one');
+    const beforeNonce = state.restartNonce;
     state = audioPlayerReducer(state, { type: 'SET_TIME', time: 45 });
     state = audioPlayerReducer(state, { type: 'NEXT' });
     expect(state.currentIndex).toBe(0);
     expect(state.currentTime).toBe(0);
+    expect(state.restartNonce).toBe(beforeNonce + 1);
   });
 
   it('adds and removes tracks in the queue cleanly', () => {
