@@ -8,6 +8,7 @@ interface HomeViewProps {
   mediaService: MediaService;
   onPlayVideo: (item: MediaItem) => void;
   onPlayAudio: (item: MediaItem, queue?: MediaItem[], index?: number) => void;
+  onOpenPhoto: (photoId: string) => void;
   onNavigate: (tab: NavTab) => void;
 }
 
@@ -15,6 +16,7 @@ export function HomeView({
   mediaService,
   onPlayVideo,
   onPlayAudio,
+  onOpenPhoto,
   onNavigate,
 }: HomeViewProps) {
   const [data, setData] = useState<HomeData | null>(null);
@@ -252,8 +254,7 @@ export function HomeView({
                 key={photo.id}
                 item={photo}
                 aspect="square"
-                onSelect={() => onNavigate('photos')}
-                onQuickPlay={() => onNavigate('photos')}
+                onSelect={() => onOpenPhoto(photo.id)}
               />
             ))}
           </div>

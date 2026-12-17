@@ -8,6 +8,7 @@ interface SearchViewProps {
   onPlayVideo: (item: MediaItem) => void;
   onPlayAudio: (item: MediaItem, queue?: MediaItem[], index?: number) => void;
   onOpenSeries: () => void;
+  onOpenPhoto: (photoId: string) => void;
 }
 
 export function SearchView({
@@ -15,6 +16,7 @@ export function SearchView({
   onPlayVideo,
   onPlayAudio,
   onOpenSeries,
+  onOpenPhoto,
 }: SearchViewProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResults>({
@@ -137,7 +139,7 @@ export function SearchView({
                     key={p.id}
                     item={p}
                     aspect="square"
-                    onSelect={() => {}}
+                    onSelect={() => onOpenPhoto(p.id)}
                   />
                 ))}
               </div>

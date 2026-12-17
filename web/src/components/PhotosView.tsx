@@ -4,9 +4,15 @@ import type { MediaItem, MediaService } from '../types/media';
 
 interface PhotosViewProps {
   mediaService: MediaService;
+  initialPhotoId?: string | null;
+  onClearInitialPhoto?: () => void;
 }
 
-export function PhotosView({ mediaService }: PhotosViewProps) {
+export function PhotosView({
+  mediaService,
+  initialPhotoId,
+  onClearInitialPhoto,
+}: PhotosViewProps) {
   const [photos, setPhotos] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +39,15 @@ export function PhotosView({ mediaService }: PhotosViewProps) {
       active = false;
     };
   }, [mediaService]);
+
+  useEffect(() => {
+    if (!initialPhotoId || photos.length === 0) return;
+    const idx = photos.findIndex((p) => p.id === initialPhotoId);
+    if (idx >= 0) {
+      setActiveIndex(idx);
+    }
+    onClearInitialPhoto?.();
+  }, [initialPhotoId, photos, onClearInitialPhoto]);
 
   const activePhoto = activeIndex !== null ? photos[activeIndex] : null;
 

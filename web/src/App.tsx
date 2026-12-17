@@ -28,10 +28,16 @@ function AuthenticatedShell({
 }) {
   const { currentTrack, playTrack, playQueue } = useAudioPlayer();
   const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
   const [playingVideo, setPlayingVideo] = useState<{
     item: MediaItem;
     nextEpisode?: MediaItem;
   } | null>(null);
+
+  const handleOpenPhoto = (photoId: string) => {
+    setSelectedPhotoId(photoId);
+    setActiveTab('photos');
+  };
 
   const handlePlayAudio = (item: MediaItem, queue?: MediaItem[], index?: number) => {
     if (queue && queue.length > 0) {
@@ -61,6 +67,7 @@ function AuthenticatedShell({
               mediaService={mediaService}
               onPlayVideo={(item) => setPlayingVideo({ item })}
               onPlayAudio={handlePlayAudio}
+              onOpenPhoto={handleOpenPhoto}
               onNavigate={setActiveTab}
             />
           )}
@@ -80,13 +87,20 @@ function AuthenticatedShell({
           )}
           {activeTab === 'music' && <MusicView mediaService={mediaService} />}
           {activeTab === 'audiobooks' && <AudiobooksView mediaService={mediaService} />}
-          {activeTab === 'photos' && <PhotosView mediaService={mediaService} />}
+          {activeTab === 'photos' && (
+            <PhotosView
+              mediaService={mediaService}
+              initialPhotoId={selectedPhotoId}
+              onClearInitialPhoto={() => setSelectedPhotoId(null)}
+            />
+          )}
           {activeTab === 'search' && (
             <SearchView
               mediaService={mediaService}
               onPlayVideo={(item) => setPlayingVideo({ item })}
               onPlayAudio={handlePlayAudio}
               onOpenSeries={() => setActiveTab('series')}
+              onOpenPhoto={handleOpenPhoto}
             />
           )}
           {activeTab === 'settings' && (
