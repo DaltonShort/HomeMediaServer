@@ -28,6 +28,7 @@ export function VideoPlayerModal({
 }: VideoPlayerModalProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const resumeAppliedRef = useRef(false);
   const isDemo = mediaService.mode === 'demo';
   const streamUrl = isDemo ? '' : mediaService.getVideoStreamUrl(item.id);
 
@@ -37,6 +38,7 @@ export function VideoPlayerModal({
 
   // Reset playback state when switching to Next Episode while preserving fullscreen container
   useEffect(() => {
+    resumeAppliedRef.current = false;
     setIsPlaying(true);
     setCurrentTime(item.resumePositionSeconds ?? 0);
     setDuration(item.durationSeconds ?? 1800);
@@ -154,8 +156,12 @@ export function VideoPlayerModal({
               if (item.resumePositionSeconds && item.resumePositionSeconds > 5) {
                 el.currentTime = item.resumePositionSeconds;
               }
+              resumeAppliedRef.current = true;
             }}
-            onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+            onTimeUpdate={(e) => {
+              if (!resumeAppliedRef.current) return;
+              setCurrentTime(e.currentTarget.currentTime);
+            }}
             onPlay={() => setIsPlaying(true)}
             onPause={() => setIsPlaying(false)}
             className="w-full h-full max-h-[82vh] bg-black"
